@@ -6,18 +6,21 @@ import {
   requestTime,
 } from "@/lib/api";
 import { rejectVoid } from "@/lib/workflow";
+import { withWorkspace } from "@/lib/workspace";
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  try {
-    await requestTime();
-    const milestoneId = parseMilestoneId((await params).id);
-    await readOptionalJsonBody(req);
-    await rejectVoid(milestoneId);
-    return await okResponse();
-  } catch (err) {
-    return errorResponse(err);
-  }
+  return withWorkspace(req, async () => {
+    try {
+      await requestTime();
+      const milestoneId = parseMilestoneId((await params).id);
+      await readOptionalJsonBody(req);
+      await rejectVoid(milestoneId);
+      return await okResponse();
+    } catch (err) {
+      return errorResponse(err);
+    }
+  });
 }

@@ -1,27 +1,21 @@
-import type { Metadata } from "next";
-import { Geist_Mono, IBM_Plex_Sans } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const plexSans = IBM_Plex_Sans({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const sans = Schibsted_Grotesk({ variable: "--font-sans", subsets: ["latin"] });
+const mono = Geist_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Rilis — Freelancer Money Agent",
+  title: { default: "Rilis: milestone payments that release themselves", template: "%s · Rilis" },
   description:
-    "An AI agent holds a client's PayPal sandbox milestone payment, verifies the freelancer's deliverable against the brief, and captures or escalates the payment under explicit policy guardrails.",
+    "A client's payment is held before work starts. An AI agent checks the delivery against the brief, and fixed rules decide whether the money is released.",
 };
+
+export const viewport: Viewport = { themeColor: "#0e2a20", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${plexSans.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

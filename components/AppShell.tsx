@@ -1,149 +1,79 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { useApp } from "./AppProvider";
-import {
-  ActivityIcon,
-  DashboardIcon,
-  LogoutIcon,
-  MilestonesIcon,
-  ProfileIcon,
-  ShieldIcon,
-} from "./icons";
-import { clearSession, initials } from "./session";
+import Brand from "./Brand";
+import { ActivityIcon, OverviewIcon, RulesIcon } from "./icons";
+import { PEOPLE, setRole } from "./session";
 
-function navItems(role: "client" | "freelancer") {
-  return [
-    { href: "/dashboard", label: "Dashboard", Icon: DashboardIcon },
-    {
-      href: "/milestones",
-      label: role === "client" ? "Milestones" : "My Milestones",
-      Icon: MilestonesIcon,
-    },
-    { href: "/activity", label: "Activity", Icon: ActivityIcon },
-    { href: "/profile", label: "Profile", Icon: ProfileIcon },
-  ];
-}
+const NAV = [
+  { href: "/dashboard", match: ["/dashboard", "/milestones"], label: "Milestones", Icon: OverviewIcon },
+  { href: "/activity", match: ["/activity"], label: "Activity", Icon: ActivityIcon },
+  { href: "/settings", match: ["/settings"], label: "Rules", Icon: RulesIcon },
+];
 
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/milestones") {
-    return pathname === "/milestones" || pathname.startsWith("/milestones/");
-  }
-  return pathname === href;
+function NavLinks() {
+  const pathname = usePathname();
+  return NAV.map(({ href, match, label, Icon }) => (
+    <Link
+      key={href}
+      href={href}
+      className="nav-link"
+      aria-current={match.some((m) => pathname.startsWith(m)) ? "page" : undefined}
+    >
+      <Icon />
+      {label}
+    </Link>
+  ));
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { session, actionError, clearActionError } = useApp();
-  const pathname = usePathname();
-  const router = useRouter();
-  const NAV = navItems(session.role);
-
-  function logout() {
-    clearSession();
-    router.replace("/login");
-  }
+  const { session, busyKey, actionError, clearActionError } = useApp();
 
   return (
-    <div className="workspace">
-      <aside className="sidebar">
-        <Link href="/dashboard" className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true">
-            R
-          </span>
-          <span>
-            <strong>Rilis</strong>
-            <small>Freelancer Money Agent</small>
-          </span>
-        </Link>
-
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          {NAV.map(({ href, label, Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className={isActive(pathname, href) ? "nav-link active" : "nav-link"}
-              aria-current={isActive(pathname, href) ? "page" : undefined}
-            >
-              <Icon className="nav-icon" />
-              {label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="sidebar-trust">
-          <ShieldIcon className="trust-icon" />
-          <p>
-            PayPal sandbox only. Payouts in the ledger are{" "}
-            <strong>Simulated payout</strong>.
-          </p>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <Link href="/" aria-label="Rilis home">
+            <Brand />
+          </Link>
+          <nav className="topnav" aria-label="Main">
+            <NavLinks />
+          </nav>
+          <div className="role-switch" role="group" aria-label="Whose side are you on?">
+            {Object.values(PEOPLE).map((person) => (
+              <button
+                key={person.role}
+                type="button"
+                aria-pressed={session.role === person.role}
+                disabled={busyKey !== null}
+                onClick={() => setRole(person.role)}
+              >
+                {person.name}
+                <span>{person.job}</span>
+              </button>
+            ))}
+          </div>
         </div>
+      </header>
 
-        <div className="sidebar-user">
-          <span className="avatar" aria-hidden="true">
-            {initials(session.name)}
-          </span>
-          <span className="sidebar-user-meta">
-            <strong>{session.name}</strong>
-            <small>
-              {session.role === "client" ? "Client" : "Freelancer"} ·{" "}
-              {session.location}
-            </small>
-          </span>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={logout}
-            aria-label="Log out"
-            title="Log out"
-          >
-            <LogoutIcon className="nav-icon" />
+      {actionError ? (
+        <div className="alert alert-global" role="alert">
+          <span>{actionError}</span>
+          <button type="button" className="btn btn-quiet" onClick={clearActionError}>
+            Dismiss
           </button>
         </div>
-      </aside>
+      ) : null}
 
-      <div className="workspace-body">
-        <header className="mobile-topbar">
-          <Link href="/dashboard" className="sidebar-brand compact">
-            <span className="brand-mark" aria-hidden="true">
-              R
-            </span>
-            <strong>Rilis</strong>
-          </Link>
-          <span className="sandbox-badge">Sandbox</span>
-        </header>
+      {children}
 
-        {actionError ? (
-          <div className="alert global-alert" role="alert">
-            <span>{actionError}</span>
-            <button
-              type="button"
-              className="btn ghost small-btn"
-              onClick={clearActionError}
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
-
-        {children}
-
-        <nav className="bottom-nav" aria-label="Mobile navigation">
-          {NAV.map(({ href, label, Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className={isActive(pathname, href) ? "nav-link active" : "nav-link"}
-              aria-current={isActive(pathname, href) ? "page" : undefined}
-            >
-              <Icon className="nav-icon" />
-              {label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-    </div>
+      <nav className="bottomnav" aria-label="Main">
+        <NavLinks />
+      </nav>
+    </>
   );
 }

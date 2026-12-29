@@ -1,14 +1,11 @@
 import { createClient, type Client, type InStatement, type ResultSet } from "@libsql/client";
 import { DEMO, MILESTONE1_CHECKLIST, MILESTONE2_CHECKLIST } from "./constants";
+import { currentProjectId, milestoneIdFor } from "./workspace";
 
 /** Minimal executor shared by a libSQL Client and a libSQL Transaction. */
 export interface SqlExecutor {
   execute(stmt: InStatement): Promise<ResultSet>;
 }
-
-const PROJECT_ID = "demo-project";
-const MILESTONE1_ID = "milestone-1";
-const MILESTONE2_ID = "milestone-2";
 
 const MILESTONE1_BRIEF =
   "Create the primary logo for Sarah's coffee startup. Explore at least two distinct logo concepts built around a coffee cup motif, supply the artwork as editable vector SVG files, propose a colour palette with primary and secondary brand colours, and provide stacked and horizontal lockup variations for light and dark backgrounds, including a monochrome version.";
@@ -73,7 +70,8 @@ CREATE TABLE IF NOT EXISTS agent_events (
   actor TEXT NOT NULL,
   action TEXT NOT NULL,
   detail TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  project_id TEXT
 );
 `;
 
@@ -99,8 +97,8 @@ let cached: { key: string; promise: Promise<Client> } | null = null;
 
 async function initClient(client: Client): Promise<Client> {
   await client.executeMultiple(SCHEMA);
-  await ensureFundingAttemptColumn(client);
-  await seedIfEmpty(client);
+  await ensureColumn(client, "milestones", "funding_attempt_id");
+  await ensureColumn(client, "agent_events", "project_id");
   return client;
 }
 
@@ -127,18 +125,25 @@ export function getClient(): Promise<Client> {
   return promise;
 }
 
-/** Add funding_attempt_id to DBs created before the column existed. */
-async function ensureFundingAttemptColumn(db: SqlExecutor): Promise<void> {
-  const result = await db.execute("PRAGMA table_info(milestones)");
+/** Add a TEXT column to DBs created before it existed. */
+async function ensureColumn(db: SqlExecutor, table: string, column: string): Promise<void> {
+  const result = await db.execute(`PRAGMA table_info(${table})`);
   const columns = result.rows as unknown as Array<{ name: string }>;
-  if (!columns.some((c) => c.name === "funding_attempt_id")) {
-    await db.execute("ALTER TABLE milestones ADD COLUMN funding_attempt_id TEXT");
+  if (columns.some((c) => c.name === column)) return;
+  try {
+    await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  } catch (err) {
+    // Another cold start may have added it between the check and the ALTER.
+    if (!/duplicate column/i.test(String(err))) throw err;
   }
 }
 
-/** Insert the demo project + milestones if the projects table is empty. */
+/** Insert the demo project + milestones if this workspace has none yet. */
 export async function seedIfEmpty(db: SqlExecutor): Promise<void> {
-  const result = await db.execute("SELECT COUNT(*) AS n FROM projects");
+  const result = await db.execute({
+    sql: "SELECT COUNT(*) AS n FROM projects WHERE id = ?",
+    args: [currentProjectId()],
+  });
   const row = result.rows[0] as unknown as { n: number | bigint } | undefined;
   if (row && Number(row.n) > 0) {
     return;
@@ -148,12 +153,13 @@ export async function seedIfEmpty(db: SqlExecutor): Promise<void> {
 
 /** Insert the seeded demo project and its two DRAFT milestones. */
 export async function seedDemo(db: SqlExecutor): Promise<void> {
+  const projectId = currentProjectId();
   await db.execute({
-    sql: `INSERT INTO projects
+    sql: `INSERT OR IGNORE INTO projects
        (id, title, client_name, freelancer_name, budget_cap_cents, auto_pay_limit_cents, pass_threshold)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     args: [
-      PROJECT_ID,
+      projectId,
       "Brand logo for Sarah's coffee startup",
       "Sarah (Austin, US)",
       "Bima (Yogyakarta, ID)",
@@ -163,12 +169,12 @@ export async function seedDemo(db: SqlExecutor): Promise<void> {
     ],
   });
   await db.execute({
-    sql: `INSERT INTO milestones
+    sql: `INSERT OR IGNORE INTO milestones
        (id, project_id, title, brief, checklist_json, amount_cents, state)
      VALUES (?, ?, ?, ?, ?, ?, 'DRAFT')`,
     args: [
-      MILESTONE1_ID,
-      PROJECT_ID,
+      milestoneIdFor(projectId, 1),
+      projectId,
       "Primary logo concepts",
       MILESTONE1_BRIEF,
       JSON.stringify(MILESTONE1_CHECKLIST),
@@ -176,12 +182,12 @@ export async function seedDemo(db: SqlExecutor): Promise<void> {
     ],
   });
   await db.execute({
-    sql: `INSERT INTO milestones
+    sql: `INSERT OR IGNORE INTO milestones
        (id, project_id, title, brief, checklist_json, amount_cents, state)
      VALUES (?, ?, ?, ?, ?, ?, 'DRAFT')`,
     args: [
-      MILESTONE2_ID,
-      PROJECT_ID,
+      milestoneIdFor(projectId, 2),
+      projectId,
       "Full brand kit",
       MILESTONE2_BRIEF,
       JSON.stringify(MILESTONE2_CHECKLIST),
@@ -190,12 +196,17 @@ export async function seedDemo(db: SqlExecutor): Promise<void> {
   });
 }
 
-/** Delete every row in every table (children first, FK-safe). */
+/** Delete every row belonging to the current workspace (children first, FK-safe). */
 export async function clearAll(db: SqlExecutor): Promise<void> {
-  await db.execute("DELETE FROM agent_events");
-  await db.execute("DELETE FROM ledger_entries");
-  await db.execute("DELETE FROM verifications");
-  await db.execute("DELETE FROM deliverables");
-  await db.execute("DELETE FROM milestones");
-  await db.execute("DELETE FROM projects");
+  const projectId = currentProjectId();
+  const mine = "milestone_id IN (SELECT id FROM milestones WHERE project_id = ?)";
+  await db.execute({
+    sql: `DELETE FROM agent_events WHERE ${mine} OR project_id = ?`,
+    args: [projectId, projectId],
+  });
+  for (const table of ["ledger_entries", "verifications", "deliverables"]) {
+    await db.execute({ sql: `DELETE FROM ${table} WHERE ${mine}`, args: [projectId] });
+  }
+  await db.execute({ sql: "DELETE FROM milestones WHERE project_id = ?", args: [projectId] });
+  await db.execute({ sql: "DELETE FROM projects WHERE id = ?", args: [projectId] });
 }

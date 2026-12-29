@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -14,11 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 
 import { loadDemoState, type DemoState } from "./demo-client";
-import {
-  getSessionRaw,
-  parseSession,
-  type SessionUser,
-} from "./session";
+import { getRole, PEOPLE, subscribeSession, type SessionUser } from "./session";
 
 interface AppContextValue {
   session: SessionUser;
@@ -51,12 +46,9 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     () => true,
     () => false,
   );
-  const sessionRaw = useSyncExternalStore(
-    emptySubscribe,
-    getSessionRaw,
-    () => null,
-  );
-  const session = useMemo(() => parseSession(sessionRaw), [sessionRaw]);
+  const role = useSyncExternalStore(subscribeSession, getRole, () => null);
+  const session = role ? PEOPLE[role] : null;
+  const signedIn = session !== null;
   const [state, setState] = useState<DemoState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -64,11 +56,11 @@ export default function AppProvider({ children }: { children: ReactNode }) {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (mounted && !session) router.replace("/login");
-  }, [mounted, session, router]);
+    if (mounted && !signedIn) router.replace("/");
+  }, [mounted, signedIn, router]);
 
   useEffect(() => {
-    if (!mounted || !session) return;
+    if (!mounted || !signedIn) return;
     let cancelled = false;
     loadDemoState()
       .then((next) => {
@@ -83,7 +75,7 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, mounted, session]);
+  }, [reloadKey, mounted, signedIn]);
 
   // One global mutation lock for every mutating path (API mutations and
   // PayPal funding). `busyRef` blocks re-entry synchronously (before React
@@ -162,18 +154,10 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     [applyState],
   );
 
-  if (!mounted) {
+  if (!mounted || !session) {
     return (
-      <main className="panel loading-panel standalone-loading">
-        <p>Loading…</p>
-      </main>
-    );
-  }
-
-  if (!session) {
-    return (
-      <main className="panel loading-panel standalone-loading">
-        <p>Redirecting to login…</p>
+      <main className="page" aria-busy="true">
+        <p className="visually-hidden">Loading Rilis</p>
       </main>
     );
   }

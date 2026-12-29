@@ -1,7 +1,8 @@
 import type { Transaction } from "@libsql/client";
 
-import { clearAll, getClient, seedDemo, type SqlExecutor } from "./db";
+import { clearAll, getClient, seedDemo, seedIfEmpty, type SqlExecutor } from "./db";
 import type { ItemVerdict, MilestoneState } from "./types";
+import { currentProjectId } from "./workspace";
 
 export interface Project {
   id: string;
@@ -239,29 +240,38 @@ async function getMilestoneRow(
 /** Full demo state. Events are chronological (newest last) for log rendering. */
 export async function getState(): Promise<DemoState> {
   const client = await getClient();
-  const projectResult = await client.execute(
-    "SELECT * FROM projects ORDER BY rowid LIMIT 1",
-  );
-  const projectRow = projectResult.rows[0] as unknown as ProjectRow | undefined;
+  const projectId = currentProjectId();
+  const selectProject = { sql: "SELECT * FROM projects WHERE id = ?", args: [projectId] };
+  let projectRow = (await client.execute(selectProject)).rows[0] as unknown as
+    | ProjectRow
+    | undefined;
+  if (!projectRow) {
+    await seedIfEmpty(client);
+    projectRow = (await client.execute(selectProject)).rows[0] as unknown as
+      | ProjectRow
+      | undefined;
+  }
   if (!projectRow) {
     throw new Error("demo project is not seeded");
   }
-  const milestoneResult = await client.execute({
-    sql: `SELECT ${MILESTONE_COLUMNS} FROM milestones WHERE project_id = ? ORDER BY rowid`,
-    args: [projectRow.id],
-  });
-  const deliverableResult = await client.execute(
-    "SELECT * FROM deliverables ORDER BY id",
-  );
-  const verificationResult = await client.execute(
-    "SELECT * FROM verifications ORDER BY id",
-  );
-  const ledgerResult = await client.execute(
-    "SELECT * FROM ledger_entries ORDER BY id",
-  );
-  const eventResult = await client.execute(
-    "SELECT * FROM agent_events ORDER BY id",
-  );
+  const mine = "milestone_id IN (SELECT id FROM milestones WHERE project_id = ?)";
+  const [milestoneResult, deliverableResult, verificationResult, ledgerResult, eventResult] =
+    await client.batch(
+      [
+        {
+          sql: `SELECT ${MILESTONE_COLUMNS} FROM milestones WHERE project_id = ? ORDER BY rowid`,
+          args: [projectId],
+        },
+        { sql: `SELECT * FROM deliverables WHERE ${mine} ORDER BY id`, args: [projectId] },
+        { sql: `SELECT * FROM verifications WHERE ${mine} ORDER BY id`, args: [projectId] },
+        { sql: `SELECT * FROM ledger_entries WHERE ${mine} ORDER BY id`, args: [projectId] },
+        {
+          sql: `SELECT * FROM agent_events WHERE ${mine} OR project_id = ? ORDER BY id`,
+          args: [projectId, projectId],
+        },
+      ],
+      "read",
+    );
 
   return {
     project: toProject(projectRow),
@@ -421,9 +431,9 @@ async function insertEventOn(
 ): Promise<AgentEvent> {
   const createdAt = new Date().toISOString();
   const result = await executor.execute({
-    sql: `INSERT INTO agent_events (milestone_id, actor, action, detail, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    args: [milestoneId, actor, action, detail, createdAt],
+    sql: `INSERT INTO agent_events (milestone_id, actor, action, detail, created_at, project_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    args: [milestoneId, actor, action, detail, createdAt, currentProjectId()],
   });
   const rowResult = await executor.execute({
     sql: "SELECT * FROM agent_events WHERE id = ?",
@@ -523,7 +533,7 @@ export async function completeRelease(
   }
 }
 
-/** Clear all tables and re-seed the demo. PayPal void is handled in Task 6. */
+/** Clear this workspace and re-seed its demo. PayPal void is handled in Task 6. */
 export async function resetDemo(): Promise<void> {
   const client = await getClient();
   const tx: Transaction = await client.transaction("write");

@@ -4,6 +4,9 @@ export const DEMO = {
   passThreshold: 80,
 };
 
+/** Largest budget cap or auto-pay limit the demo accepts: $1,000,000. */
+export const MAX_POLICY_CENTS = 100_000_000;
+
 export const MILESTONE1_CHECKLIST: string[] = [
   "At least two distinct primary logo concepts for the coffee startup brand",
   "A coffee cup motif incorporated into the main logo mark",
@@ -32,3 +35,6 @@ export const SAMPLE_DELIVERABLE_NOTE: string =
 // the $600 amount still escalates on the auto-pay limit alone.
 export const MILESTONE2_SAMPLE_DELIVERABLE_NOTE: string =
   "Hi Sarah, the full brand kit is ready. The typography system pairs a display heading font with a clean body font, with heading and body font pairings documented for headings, menus and packaging. I have included business card and letterhead designs ready for print, plus social media templates for Instagram posts and stories sized for the feed. The coffee bag packaging design uses the new brand colours, and the brand guidelines document covers usage rules, spacing and tone of voice so the kit stays consistent everywhere. Thanks, Bima";
+
+/** Marks hold and capture ids that were made without contacting PayPal. */
+export const SIMULATED_PREFIX = "SIM-";

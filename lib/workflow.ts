@@ -25,6 +25,7 @@ import {
   createOrder,
   voidAuthorization,
 } from "./paypal";
+import { MAX_POLICY_CENTS, SIMULATED_PREFIX } from "./constants";
 import { evaluatePolicy } from "./policy";
 import {
   capturedTotalCents,
@@ -43,6 +44,7 @@ import {
 } from "./repo";
 import { canTransition } from "./transitions";
 import type { MilestoneState } from "./types";
+import { currentProjectId } from "./workspace";
 import {
   verifyDeliverable,
   type VerifyDeliverableInput,
@@ -115,26 +117,51 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function isSimulated(id: string): boolean {
+  return id.startsWith(SIMULATED_PREFIX);
+}
+
+function shortId(): string {
+  return randomUUID().slice(0, 8).toUpperCase();
+}
+
 export function createWorkflow(deps: Partial<WorkflowDeps> = {}) {
-  const paypal: PayPalDeps = deps.paypal ?? {
+  const live: PayPalDeps = deps.paypal ?? {
     createOrder,
     authorizeOrder,
     captureAuthorization,
     voidAuthorization,
   };
+  // Simulated holds never reach PayPal; their ids carry the prefix so capture
+  // and void stay consistent with how the hold was created.
+  const paypal: PayPalDeps = {
+    ...live,
+    captureAuthorization: async (authorizationId, requestId) =>
+      isSimulated(authorizationId)
+        ? { captureId: `${SIMULATED_PREFIX}CAP-${shortId()}`, status: "COMPLETED" }
+        : live.captureAuthorization(authorizationId, requestId),
+    voidAuthorization: async (authorizationId) => {
+      if (!isSimulated(authorizationId)) await live.voidAuthorization(authorizationId);
+    },
+  };
   const verify: VerifyFn = deps.verify ?? ((input) => verifyDeliverable(input));
 
-  // Serializes all public mutations for this workflow instance. This makes
+  // Serializes all public mutations per workspace. This makes
   // each check-then-act sequence (state guard, budget-cap re-check, capture)
   // atomic with respect to other workflow calls, per milestone and per
   // project — concurrent decides/approvals cannot double-capture.
-  let tail: Promise<void> = Promise.resolve();
+  const tails = new Map<string, Promise<void>>();
   function runExclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const result = tail.then(fn, fn);
-    tail = result.then(
+    const key = currentProjectId();
+    const result = (tails.get(key) ?? Promise.resolve()).then(fn);
+    const tail = result.then(
       () => undefined,
       () => undefined,
     );
+    tails.set(key, tail);
+    void tail.then(() => {
+      if (tails.get(key) === tail) tails.delete(key);
+    });
     return result;
   }
 
@@ -373,6 +400,19 @@ export function createWorkflow(deps: Partial<WorkflowDeps> = {}) {
     );
   }
 
+  /** Place a hold without PayPal, so anyone can try the flow. */
+  async function simulateFunding(milestoneId: string): Promise<void> {
+    const milestone = await getMilestone(milestoneId);
+    const authorizationId = `${SIMULATED_PREFIX}AUTH-${shortId()}`;
+    await transitionTo(milestone, "AUTHORIZED", { paypalAuthorizationId: authorizationId });
+    await insertEvent(
+      milestoneId,
+      "client",
+      "authorized",
+      `Simulated hold ${authorizationId}; ${milestone.amountCents} cents held. PayPal was not contacted.`,
+    );
+  }
+
   async function submitDeliverable(
     milestoneId: string,
     input: SubmitDeliverableInput,
@@ -608,7 +648,7 @@ export function createWorkflow(deps: Partial<WorkflowDeps> = {}) {
       passThreshold: patch.passThreshold ?? project.passThreshold,
     };
     for (const [key, value] of Object.entries(next)) {
-      if (!Number.isInteger(value) || value < 0 || (key === "passThreshold" && value > 100)) {
+      if (!Number.isInteger(value) || value < 0 || value > (key === "passThreshold" ? 100 : MAX_POLICY_CENTS)) {
         throw new Error(`invalid policy value for ${key}: ${value}`);
       }
     }
@@ -645,6 +685,8 @@ export function createWorkflow(deps: Partial<WorkflowDeps> = {}) {
       runExclusive(() => fundMilestone(milestoneId)),
     confirmAuthorization: (milestoneId: string, orderId: string) =>
       runExclusive(() => confirmAuthorization(milestoneId, orderId)),
+    simulateFunding: (milestoneId: string) =>
+      runExclusive(() => simulateFunding(milestoneId)),
     submitDeliverable: (milestoneId: string, input: SubmitDeliverableInput) =>
       runExclusive(() => submitDeliverable(milestoneId, input)),
     decide: (milestoneId: string) => runExclusive(() => decide(milestoneId)),
@@ -663,6 +705,7 @@ const defaultWorkflow = createWorkflow();
 
 export const fundMilestone = defaultWorkflow.fundMilestone;
 export const confirmAuthorization = defaultWorkflow.confirmAuthorization;
+export const simulateFunding = defaultWorkflow.simulateFunding;
 export const submitDeliverable = defaultWorkflow.submitDeliverable;
 export const decide = defaultWorkflow.decide;
 export const approveCapture = defaultWorkflow.approveCapture;

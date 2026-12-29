@@ -2,11 +2,9 @@
 
 import { useState } from "react";
 
-import {
-  MILESTONE2_SAMPLE_DELIVERABLE_NOTE,
-  SAMPLE_DELIVERABLE_NOTE,
-} from "@/lib/constants";
-import type { Milestone, Role } from "./demo-client";
+import { MILESTONE2_SAMPLE_DELIVERABLE_NOTE, SAMPLE_DELIVERABLE_NOTE } from "@/lib/constants";
+
+import type { Milestone } from "./demo-client";
 
 export interface DeliverPayload {
   note: string;
@@ -15,157 +13,104 @@ export interface DeliverPayload {
   extractedText: string;
 }
 
-interface DeliverFormProps {
-  milestone: Milestone;
-  role: Role;
-  busy: boolean;
-  onDeliver: (payload: DeliverPayload) => Promise<boolean>;
-}
-
-const SAMPLE_LINK = "https://example.com/sample-deliverable/primary-logo-concepts";
-const SAMPLE_LINK_M2 = "https://example.com/sample-deliverable/full-brand-kit";
+const MAX_FILE_BYTES = 200_000;
 
 export default function DeliverForm({
   milestone,
-  role,
   busy,
   onDeliver,
-}: DeliverFormProps) {
+}: {
+  milestone: Milestone;
+  busy: boolean;
+  onDeliver: (payload: DeliverPayload) => Promise<boolean>;
+}) {
   const [note, setNote] = useState("");
   const [link, setLink] = useState("");
-  const [filename, setFilename] = useState("");
-  const [extractedText, setExtractedText] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const canSubmit =
-    role === "freelancer" &&
-    milestone.state === "AUTHORIZED" &&
-    !busy &&
-    Boolean(note.trim() || link.trim() || extractedText.trim());
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   function useSample() {
-    // Seeded milestone IDs are stable, so select the sample by ID: the
-    // Milestone-1 note scores 60 against the Milestone-2 checklist.
-    const isBrandKit = milestone.id === "milestone-2";
-    setNote(
-      isBrandKit ? MILESTONE2_SAMPLE_DELIVERABLE_NOTE : SAMPLE_DELIVERABLE_NOTE,
-    );
-    setLink(isBrandKit ? SAMPLE_LINK_M2 : SAMPLE_LINK);
-    setFormError(null);
+    // The two seeded milestones have different checklists, so different samples.
+    const isBrandKit = milestone.id.endsWith("milestone-2");
+    setNote(isBrandKit ? MILESTONE2_SAMPLE_DELIVERABLE_NOTE : SAMPLE_DELIVERABLE_NOTE);
+    setLink(`https://example.com/${isBrandKit ? "full-brand-kit" : "primary-logo-concepts"}`);
+    setError(null);
   }
 
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
-    try {
-      const text = await file.text();
-      setFilename(file.name);
-      setExtractedText(text);
-      setFormError(null);
-    } catch {
-      setFormError("Could not read that file as text. Paste its text below instead.");
-    }
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || submitting) return; // global mutation lock
-    if (!note.trim() && !link.trim() && !extractedText.trim()) {
-      setFormError("Add a delivery note, a link, or file text before submitting.");
+  async function pickFile(picked: File | undefined) {
+    if (!picked) return;
+    if (picked.size > MAX_FILE_BYTES) {
+      setError("That file is too big. Use a text file under 200 KB.");
       return;
     }
-    setFormError(null);
-    setSubmitting(true);
-    const ok = await onDeliver({
-      note: note.trim(),
-      link: link.trim() ? link.trim() : null,
-      filename: filename.trim() ? filename.trim() : null,
-      extractedText,
-    }).finally(() => setSubmitting(false));
-    if (ok) {
-      setNote("");
-      setLink("");
-      setFilename("");
-      setExtractedText("");
+    setFile({ name: picked.name, text: await picked.text() });
+    setError(null);
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (!note.trim() && !link.trim() && !file?.text.trim()) {
+      setError("Describe what you made, or add a link or a file.");
+      return;
     }
+    setError(null);
+    void onDeliver({
+      note: note.trim(),
+      link: link.trim() || null,
+      filename: file?.name ?? null,
+      extractedText: file?.text ?? "",
+    });
   }
 
   return (
-    <form className="deliver-form" onSubmit={handleSubmit}>
-      <h3>Submit deliverable</h3>
-      {role !== "freelancer" ? (
-        <p className="hint">Switch to the Freelancer role to submit a deliverable.</p>
-      ) : null}
-
-      <button
-        type="button"
-        className="btn ghost"
-        onClick={useSample}
-        disabled={busy || role !== "freelancer"}
-      >
-        Use sample deliverable
-      </button>
-
-      <label className="field">
-        <span>Delivery note</span>
+    <form className="deliver" onSubmit={handleSubmit}>
+      <div className="field">
+        <div className="field-head">
+          <label htmlFor="note">What did you make?</label>
+          <button type="button" className="link-btn" onClick={useSample} disabled={busy}>
+            Fill in an example
+          </button>
+        </div>
         <textarea
+          id="note"
+          rows={6}
           value={note}
+          disabled={busy}
           onChange={(event) => setNote(event.target.value)}
-          rows={5}
-          placeholder="Describe what you delivered and how it meets the brief…"
-          disabled={busy || role !== "freelancer"}
+          placeholder="Go through the checklist and say how you covered each point."
         />
-      </label>
-
-      <label className="field">
-        <span>Deliverable link (optional)</span>
+      </div>
+      <div className="field">
+        <label htmlFor="link">Link to the files (optional)</label>
         <input
+          id="link"
           type="url"
           value={link}
+          disabled={busy}
           onChange={(event) => setLink(event.target.value)}
-          placeholder="https://…"
-          disabled={busy || role !== "freelancer"}
+          placeholder="https://"
         />
-      </label>
-
-      <label className="field">
-        <span>Text / markdown file (optional, read in your browser)</span>
+      </div>
+      <div className="field">
+        <label htmlFor="file">Text file (optional)</label>
         <input
+          id="file"
           type="file"
           accept=".txt,.md,text/plain,text/markdown"
-          onChange={(event) => {
-            void handleFile(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-          disabled={busy || role !== "freelancer"}
+          disabled={busy}
+          onChange={(event) => void pickFile(event.target.files?.[0])}
         />
-      </label>
-      {filename ? <p className="muted small">File: {filename}</p> : null}
-
-      <label className="field">
-        <span>File text (from the file above, or paste text)</span>
-        <textarea
-          value={extractedText}
-          onChange={(event) => setExtractedText(event.target.value)}
-          rows={4}
-          placeholder="Paste deliverable text here, or choose a .txt/.md file…"
-          disabled={busy || role !== "freelancer"}
-        />
-      </label>
-
-      {formError ? (
-        <p className="alert" role="alert">
-          {formError}
+      </div>
+      {error ? (
+        <p className="field-error" role="alert">
+          {error}
         </p>
       ) : null}
-
-      <p className="muted small">
-        The agent checks your deliverable automatically right after you
-        submit — verdict and policy decision included.
-      </p>
-      <button type="submit" className="btn primary" disabled={!canSubmit}>
-        {submitting ? "Submitting — agent is checking…" : "Submit deliverable"}
+      <button type="submit" className="btn btn-primary" disabled={busy}>
+        {busy ? "The agent is checking…" : "Deliver"}
       </button>
+      <p className="muted">The agent checks it right away. This can take a few seconds.</p>
     </form>
   );
 }

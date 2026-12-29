@@ -24,9 +24,7 @@ capture IDs.
 > (a database entry labelled "Simulated payout" in the UI). Rilis does **not**
 > make real PayPal Payouts transfers. See [Real vs simulated](#real-vs-simulated).
 >
-> **Hosted demo:** _PENDING — the owner deploys from `render.yaml` and pastes
-> the Render URL here. The hosted demo is not live until that happens._
-> `<!-- OWNER: paste hosted Render URL here after deployment -->`
+> **Hosted demo:** https://paypal-hackathon-dun.vercel.app
 
 ## How it works
 
@@ -65,25 +63,28 @@ VERIFIED ──┬─ amount ≤ auto-pay limit AND score ≥ threshold AND with
   milestone + transition, and terminal states (`RELEASED`/`VOIDED`) reject
   further transitions server-side, so a double-click cannot double-capture.
 
-### Seeded demo
+### The demo project
 
-No registration. A header role switcher flips between two seeded people:
+There is no sign-up. Each visitor gets a private copy of the project, tied to
+an httpOnly cookie, so visitors cannot change each other's data. A switch in
+the header moves between the two sides at any time:
 
-- **Client:** Sarah, founder (Austin, US) — funds milestones, sets policy,
-  approves/rejects escalations.
-- **Freelancer:** Bima, brand designer (Yogyakarta, ID) — submits deliverables.
+- **Client:** Sarah, founder (Austin, US). Funds milestones, sets the rules,
+  decides escalations.
+- **Freelancer:** Bima, brand designer (Yogyakarta, ID). Delivers the work.
 
-Project: **"Brand logo for Sarah's coffee startup"** — budget cap **$1,000**,
-auto-pay limit **$250**, AI pass threshold **80**.
+Project: **"Brand logo for Sarah's coffee startup"**, budget cap **$1,000**,
+auto-pay limit **$250**, pass score **80**.
 
-- Milestone 1: "Primary logo concepts" — **$200** (inside the auto-pay limit),
-  5-item checklist, one-click sample deliverable.
-- Milestone 2: "Full brand kit" — **$600** (above the limit; forces escalation).
+- Milestone 1: "Primary logo concepts", **$200** (inside the auto-pay limit).
+- Milestone 2: "Full brand kit", **$600** (above it, so the client decides).
 
-**Reset demo** (client role) voids any live `AUTHORIZED` hold (best effort),
-clears milestones/deliverables/verifications/ledger/agent events, and
-re-seeds the project. The hosted demo is one shared seeded project, so
-simultaneous judges share state.
+**Funding** works two ways. A **simulated hold** needs no account and never
+contacts PayPal; its ids start with `SIM-`. When PayPal variables are set, a
+real **PayPal sandbox** hold is offered too.
+
+**Restart demo** (on the Rules page) cancels live holds where it can and
+re-seeds only the visitor's own copy.
 
 ## Local run
 
@@ -131,83 +132,26 @@ committed.
 | `AI_API_KEY` | No | Enables LLM verification. Without it (or if the provider call/reply is unusable) the deterministic fallback verifier runs. |
 | `AI_BASE_URL` | With AI key | OpenAI-compatible base URL. The AI client POSTs to `{AI_BASE_URL}/chat/completions`. |
 | `AI_MODEL` | With AI key | Model name sent to that endpoint. |
-| `RILIS_DB_PATH` | No | SQLite path. Defaults to `./data/rilis.db` (`:memory:` in tests). On Render the filesystem is ephemeral: the DB re-seeds on boot, which is acceptable for seeded demo data. |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | For hosting | Turso (libSQL) database. Wins over `RILIS_DB_PATH`. |
+| `RILIS_DB_PATH` | No | Local SQLite file. Defaults to in-memory. |
 
-## Sandbox test-buyer credentials
+## Try it
 
-Funding a milestone opens a PayPal sandbox approval popup. Log in there with
-the sandbox **Personal (buyer)** account below — not a real PayPal account.
+1. As the client, open **Primary logo concepts** and choose **Try it with a
+   simulated hold**.
+2. Choose **Continue as Bima**, then **Fill in an example** and **Deliver**.
+   The agent checks the work and, because every rule passes, releases the $200.
+3. Do the same with **Full brand kit**. $600 is over the auto-pay limit, so
+   Sarah gets to pay or reject it.
 
-> **OWNER — ACTION REQUIRED (placeholder, not real credentials):**
-> Paste the sandbox buyer login you created at developer.paypal.com here,
-> replacing both lines, before submitting:
->
-> - Email: `<!-- OWNER: paste sandbox Personal buyer email here -->`
-> - Password: `<!-- OWNER: paste sandbox Personal buyer password here -->`
->
-> Do not paste a real PayPal password. Sandbox buyer credentials spend no
-> real money and are safe to share with judges.
-
-## Manual E2E checklist
-
-Run this on a fresh local clone and (once deployed) on the hosted URL.
-First click **Reset demo** (client role) so you start from the seed.
-
-### A. Key-free — no `AI_API_KEY` (fallback verifier)
-
-PayPal sandbox variables are still required for steps 1–4; "key-free" means
-only that no AI key is configured. Verification then shows
-provider = fallback, and the seeded sample deliverable must pass at ≥ 80.
-
-1. **Fund $200.** As Client, open Milestone 1 → **Fund milestone** → approve
-   in the PayPal sandbox popup with the test-buyer login above.
-   Expect: state `AUTHORIZED`; audit log shows the hold with PayPal order
-   and authorization IDs. "The money is reserved. Nobody has been paid."
-2. **Deliver + verify.** Log in as Freelancer → open Milestone 1 → **Use
-   sample deliverable** → **Submit deliverable**. The agent check runs
-   automatically on submit — no further click.
-   Expect: per-item verdicts appear (checklist item, pass/fail/unclear,
-   quoted evidence), a code-computed score, and provider = fallback.
-3. **Agent pays.** $200 ≤ $250 limit and score ≥ 80, within the $1,000 cap.
-   Expect: auto-capture without a human click; state `RELEASED`; audit log
-   shows the capture ID; the ledger shows Bima released $200 labelled
-   **Simulated payout**.
-4. **Agent refuses.** **Reset demo**, then repeat steps 1–2 for Milestone 2
-   ($600). The check may pass, but $600 > $250 limit.
-   Expect: state `ESCALATED` (no auto-capture). As Client, **Reject & void**.
-   Expect: state `VOIDED`; the authorization hold is voided via PayPal and
-   the void is in the audit log.
-5. **Reset.** Click **Reset demo**. Expect: both milestones back to `DRAFT`
-   at $200/$600 and the demo can be run again.
-
-### B. With `AI_API_KEY` (LLM verification)
-
-Set `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL`, restart, **Reset demo**, and
-repeat steps 1–4 above. Differences to expect:
-
-- Verification shows provider = llm, with the model's per-item verdicts and
-  evidence. The score is still computed in code from the verdicts — an
-  LLM-supplied score is ignored.
-- If the provider errors or returns malformed JSON, verification silently
-  falls back to the deterministic verifier (provider = fallback) rather than
-  failing or auto-capturing on unparseable output.
-- The escalation in step 4 is unchanged: the policy engine, not the model,
-  decides capture/escalate/void.
-
-### C. Guardrail spot-checks (optional)
-
-- Lower the auto-pay limit below $200 in the Policy panel, re-run steps 1–3:
-  Milestone 1 must now escalate instead of auto-capturing. Edit the policy,
-  then use **Re-run policy** — nothing re-runs until you click it.
-- Set the budget cap below an amount already captured plus the next
-  milestone: approval must stay blocked until the cap is raised or the
-  hold is voided.
+Without `AI_API_KEY`, a keyword-based fallback does the check and says so.
 
 ## Real vs simulated
 
 | Real (PayPal sandbox / in-app logic) | Simulated / seeded |
 |---|---|
-| PayPal order create (`intent: AUTHORIZE`), payer approval, authorize, capture, and void against the PayPal sandbox, with real sandbox order/authorization/capture IDs in the UI and audit log | Post-capture payout to the freelancer: a SQLite ledger entry labelled **Simulated payout**. No PayPal Payouts transfer is made. |
+| PayPal order create (`intent: AUTHORIZE`), payer approval, authorize, capture, and void against the PayPal sandbox, with real sandbox IDs in the UI and audit log | Holds funded with **Try it with a simulated hold** (`SIM-` ids, PayPal is never contacted) |
+| | Post-capture payout to the freelancer: a SQLite ledger entry labelled **Simulated payout**. No PayPal Payouts transfer is made. |
 | AI-or-fallback deliverable verification: per-item verdicts with evidence; score computed in code | Seeded demo project, milestones, briefs/checklists, and the one-click sample deliverable |
 | Deterministic policy engine (auto-capture / escalate / void under budget cap, auto-pay limit, pass threshold) | Seeded demo people via a role switcher (no registration/auth) |
 | Audit log of every transition with actor, rule inputs, decision, and PayPal IDs | Expected-availability/ledger presentation of the release |

@@ -6,6 +6,14 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3"],
   cacheComponents: true,
   partialPrefetching: true,
+  // Routes from the previous navigation.
+  async redirects() {
+    return [
+      { source: "/login", destination: "/", permanent: false },
+      { source: "/profile", destination: "/settings", permanent: false },
+      { source: "/milestones", destination: "/dashboard", permanent: false },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

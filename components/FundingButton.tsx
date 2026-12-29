@@ -6,7 +6,6 @@ import { loadScript, type PayPalButtonsComponent } from "@paypal/paypal-js";
 import {
   authorizePayPalOrder,
   createPayPalOrder,
-  formatMoney,
   type DemoState,
   type Milestone,
   type Role,
@@ -17,6 +16,9 @@ interface FundingButtonProps {
   role: Role;
   /** True while the page-level mutation lock is held (any mutation). */
   locked: boolean;
+  /** Places a labelled hold without PayPal, for visitors with no sandbox login. */
+  onSimulate: () => void;
+  simulating: boolean;
   onState: (state: DemoState) => void;
   onError: (message: string) => void;
   /** Reports in-flight create/authorize calls; returns false when busy. */
@@ -36,6 +38,8 @@ export default function FundingButton({
   milestone,
   role,
   locked,
+  onSimulate,
+  simulating,
   onState,
   onError,
   onPendingChange,
@@ -179,60 +183,24 @@ export default function FundingButton({
 
   if (milestone.state !== "DRAFT") return null;
 
-  if (clientId === undefined) {
-    return (
-      <div className="funding-box">
-        <p className="muted">Loading PayPal…</p>
-      </div>
-    );
-  }
-
-  if (!clientId) {
-    return (
-      <div className="funding-box">
-        <button type="button" className="btn primary" disabled>
-          Fund milestone
-        </button>
-        <p className="hint">
-          PayPal is not configured — set PAYPAL_CLIENT_ID (server env) to
-          enable funding.
-        </p>
-        {error ? (
-          <p className="alert" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </div>
-    );
-  }
-
-  if (role !== "client") {
-    return (
-      <div className="funding-box">
-        <button type="button" className="btn primary" disabled>
-          Fund milestone
-        </button>
-        <p className="hint">Switch to the Client role to fund this milestone.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="funding-box">
-      <p className="muted">
-        Fund {formatMoney(milestone.amountCents)} with PayPal sandbox — this
-        places an authorization hold, it does not pay the freelancer yet.
-      </p>
-      <div ref={containerRef} className="paypal-buttons" />
-      {locked && !pending ? (
-        <p className="hint">Another action is in progress — funding is paused.</p>
+    <div className="funding">
+      <button type="button" className="btn btn-primary" disabled={locked} onClick={onSimulate}>
+        {simulating ? "Placing the hold…" : "Try it with a simulated hold"}
+      </button>
+      {clientId ? (
+        <>
+          <p className="divider">or use a PayPal sandbox account</p>
+          <div ref={containerRef} className="paypal-buttons" />
+        </>
       ) : null}
-      {pending ? <p className="muted small">Contacting PayPal…</p> : null}
+      {pending ? <p className="muted">Waiting for PayPal…</p> : null}
       {error ? (
-        <p className="alert" role="alert">
+        <p className="field-error" role="alert">
           {error}
         </p>
       ) : null}
+      <p className="muted">This is a demo. No real money moves either way.</p>
     </div>
   );
 }

@@ -4,123 +4,131 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { useApp } from "@/components/AppProvider";
-import JourneyStepper from "@/components/JourneyStepper";
-import MilestoneDetail from "@/components/MilestoneDetail";
-import { postMutation } from "@/components/demo-client";
-import type { DeliverPayload } from "@/components/DeliverForm";
+import ActionPanel from "@/components/ActionPanel";
+import Checklist from "@/components/Checklist";
+import MoneyTrack, { StateTag } from "@/components/MoneyTrack";
+import StateGate from "@/components/StateGate";
+import { formatTime } from "@/components/demo-client";
+import { BackIcon } from "@/components/icons";
 
-export default function MilestoneDetailPage() {
-  const params = useParams<{ id: string }>();
-  const app = useApp();
-  const { state, session, busyKey, loadError, retryLoad } = app;
+/** Only web links are clickable; anything else a visitor typed stays text. */
+function isWebLink(link: string): boolean {
+  return /^https?:\/\//i.test(link);
+}
 
-  if (!state) {
-    return (
-      <main className="page">
-        <div className="panel loading-panel">
-          {loadError ? (
-            <>
-              <p className="alert" role="alert">
-                Could not load demo state: {loadError}
-              </p>
-              <button type="button" className="btn primary" onClick={retryLoad}>
-                Retry
-              </button>
-            </>
-          ) : (
-            <p>Loading milestone…</p>
-          )}
-        </div>
-      </main>
-    );
-  }
-
-  const milestone = state.milestones.find((m) => m.id === params.id);
-
-  if (!milestone) {
-    return (
-      <main className="page">
-        <p>
-          <Link href="/milestones" className="text-link">
-            ← Back to milestones
-          </Link>
-        </p>
-        <div className="panel">
-          <h1>Milestone not found</h1>
-          <p className="muted">
-            This milestone does not exist in the seeded demo project.
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  const deliverable = state.deliverables
-    .filter((d) => d.milestoneId === milestone.id)
-    .at(-1);
-  const verification = state.verifications
-    .filter((v) => v.milestoneId === milestone.id)
-    .at(-1);
+export default function MilestonePage() {
+  const { id } = useParams<{ id: string }>();
+  const { session } = useApp();
 
   return (
-    <main className="page detail-page">
-      <p className="back-row">
-        <Link href="/milestones" className="text-link">
-          ← Back to milestones
-        </Link>
-      </p>
+    <StateGate>
+      {(state) => {
+        const milestone = state.milestones.find((m) => m.id === id);
+        if (!milestone) {
+          return (
+            <main className="page page-narrow">
+              <h1>That milestone isn&apos;t in your project</h1>
+              <p className="lede">The link may belong to someone else&apos;s copy of the demo.</p>
+              <Link href="/dashboard" className="btn btn-primary">
+                See your milestones
+              </Link>
+            </main>
+          );
+        }
+        const mine = <T extends { milestoneId: string }>(rows: T[]) =>
+          rows.filter((row) => row.milestoneId === milestone.id).at(-1);
+        const deliverable = mine(state.deliverables);
+        const verification = mine(state.verifications);
+        const references = [
+          ["Order", milestone.paypalOrderId],
+          ["Hold", milestone.paypalAuthorizationId],
+          ["Capture", milestone.paypalCaptureId],
+        ].filter(([, value]) => value);
 
-      <section className="stepper-band" aria-label="Milestone journey">
-        <div className="stepper-band-head">
-          <h1>{milestone.title}</h1>
-          <span className={`state-badge state-${milestone.state.toLowerCase()}`}>
-            {milestone.state}
-          </span>
-        </div>
-        <JourneyStepper state={milestone.state} />
-      </section>
+        return (
+          <main className="page">
+            <Link href="/dashboard" className="back">
+              <BackIcon />
+              Milestones
+            </Link>
+            <div className="title-row">
+              <h1>{milestone.title}</h1>
+              <StateTag state={milestone.state} />
+            </div>
 
-      <MilestoneDetail
-        milestone={milestone}
-        project={state.project}
-        role={session.role}
-        busyKey={busyKey}
-        deliverable={deliverable}
-        verification={verification}
-        onDeliver={(payload: DeliverPayload) =>
-          app.runMutation("deliver", () =>
-            postMutation(`/api/milestones/${milestone.id}/deliver`, {
-              note: payload.note,
-              link: payload.link,
-              filename: payload.filename,
-              extractedText: payload.extractedText,
-            }),
-          )
-        }
-        onDecide={() =>
-          app.runMutation("decide", () =>
-            postMutation(`/api/milestones/${milestone.id}/decide`),
-          )
-        }
-        onApprove={() =>
-          app.runMutation("approve", () =>
-            postMutation(`/api/milestones/${milestone.id}/approve`),
-          )
-        }
-        onReject={() =>
-          app.runMutation("reject", () =>
-            postMutation(`/api/milestones/${milestone.id}/reject`),
-          )
-        }
-        onRerun={() =>
-          app.runMutation("rerun", () =>
-            postMutation(`/api/milestones/${milestone.id}/rerun`),
-          )
-        }
-        onState={app.applyFundingState}
-        onFundingError={app.reportFundingError}
-        onFundingPendingChange={app.fundingPendingChange}
-      />
-    </main>
+            <div className="hero-track">
+              <MoneyTrack state={milestone.state} amountCents={milestone.amountCents} />
+            </div>
+
+            <div className="detail">
+              <ActionPanel
+                key={`${milestone.state}-${session.role}`}
+                milestone={milestone}
+                project={state.project}
+                verification={verification}
+              />
+
+              <div className="detail-main">
+                <Checklist
+                  checklist={milestone.checklist}
+                  verification={verification}
+                  passThreshold={state.project.passThreshold}
+                />
+
+                {deliverable ? (
+                  <section>
+                    <h2>What Bima delivered</h2>
+                    <p className="muted">{formatTime(deliverable.createdAt)}</p>
+                    {deliverable.note ? <p className="prose">{deliverable.note}</p> : null}
+                    {deliverable.link ? (
+                      <p className="wrap">
+                        {isWebLink(deliverable.link) ? (
+                          <a href={deliverable.link} target="_blank" rel="noreferrer noopener">
+                            {deliverable.link}
+                          </a>
+                        ) : (
+                          deliverable.link
+                        )}
+                      </p>
+                    ) : null}
+                    {deliverable.extractedText ? (
+                      <details>
+                        <summary>{deliverable.filename ?? "Attached text"}</summary>
+                        <pre>{deliverable.extractedText}</pre>
+                      </details>
+                    ) : null}
+                  </section>
+                ) : null}
+
+                <section>
+                  <h2>The brief</h2>
+                  <p className="prose">{milestone.brief}</p>
+                </section>
+
+                {references.length > 0 ? (
+                  <details>
+                    <summary>Payment references</summary>
+                    <dl className="refs">
+                      {references.map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd className="mono">{value}</dd>
+                        </div>
+                      ))}
+                      {milestone.authorizationExpiresAt ? (
+                        <div>
+                          <dt>Hold expires</dt>
+                          <dd>{formatTime(milestone.authorizationExpiresAt)}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                  </details>
+                ) : null}
+              </div>
+            </div>
+          </main>
+        );
+      }}
+    </StateGate>
   );
 }

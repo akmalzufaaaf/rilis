@@ -1,45 +1,29 @@
 "use client";
 
-import { useApp } from "@/components/AppProvider";
-import AuditLog from "@/components/AuditLog";
+import EventList from "@/components/EventList";
+import StateGate from "@/components/StateGate";
 
 export default function ActivityPage() {
-  const { state, loadError, retryLoad } = useApp();
-
   return (
-    <main className="page narrow-page">
-      <div className="page-head">
-        <div>
+    <StateGate>
+      {({ events, milestones }) => (
+        <main className="page page-narrow">
           <h1>Activity</h1>
-          <p className="muted">
-            Every agent decision, PayPal reference, and ledger entry — the full
-            audit trail.
-          </p>
-        </div>
-      </div>
-
-      {!state ? (
-        <div className="panel loading-panel">
-          {loadError ? (
-            <>
-              <p className="alert" role="alert">
-                Could not load demo state: {loadError}
-              </p>
-              <button type="button" className="btn primary" onClick={retryLoad}>
-                Retry
-              </button>
-            </>
+          <p className="lede">Everything the client, the freelancer and the agent did, newest first.</p>
+          {events.length === 0 ? (
+            <div className="empty">
+              <h2>Nothing has happened yet</h2>
+              <p>Fund a milestone and each step will be recorded here.</p>
+            </div>
           ) : (
-            <p>Loading activity…</p>
+            <EventList
+              events={[...events].reverse()}
+              titleById={new Map(milestones.map((m) => [m.id, m.title]))}
+              technical
+            />
           )}
-        </div>
-      ) : (
-        <AuditLog
-          events={state.events}
-          ledger={state.ledger}
-          milestones={state.milestones}
-        />
+        </main>
       )}
-    </main>
+    </StateGate>
   );
 }
