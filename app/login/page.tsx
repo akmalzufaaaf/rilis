@@ -42,6 +42,10 @@ export default function LoginPage() {
     // Brief pause so the button's loading state is visible (form feedback).
     window.setTimeout(() => {
       setSession(account);
+      // Reset before navigating: the Router Cache restores this page with
+      // its state intact after logout, so a stuck `submitting` would leave
+      // the sign-in button disabled until a hard refresh.
+      setSubmitting(false);
       router.replace("/dashboard");
     }, 450);
   }

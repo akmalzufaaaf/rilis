@@ -80,25 +80,59 @@ export default function ProfilePage() {
             </dl>
           </section>
 
-          <PolicyPanel
-            key={`${state.project.budgetCapCents}-${state.project.autoPayLimitCents}-${state.project.passThreshold}`}
-            project={state.project}
-            role={session.role}
-            busy={busyKey !== null}
-            onSave={(patch: PolicyPatch) =>
-              app.runMutation("policy", () =>
-                patchMutation("/api/policy", { ...patch }),
-              )
-            }
-          />
+          {session.role === "client" ? (
+            <>
+              <PolicyPanel
+                key={`${state.project.budgetCapCents}-${state.project.autoPayLimitCents}-${state.project.passThreshold}`}
+                project={state.project}
+                role={session.role}
+                busy={busyKey !== null}
+                onSave={(patch: PolicyPatch) =>
+                  app.runMutation("policy", () =>
+                    patchMutation("/api/policy", { ...patch }),
+                  )
+                }
+              />
 
-          <ResetButton
-            role={session.role}
-            busy={busyKey !== null}
-            onReset={() =>
-              app.runMutation("reset", () => postMutation("/api/reset"))
-            }
-          />
+              <ResetButton
+                role={session.role}
+                busy={busyKey !== null}
+                onReset={() =>
+                  app.runMutation("reset", () => postMutation("/api/reset"))
+                }
+              />
+            </>
+          ) : (
+            <section className="panel" aria-label="My payouts">
+              <h2>My payouts</h2>
+              <p className="muted small">
+                Agent policy is set by the client: budget cap{" "}
+                {formatMoney(state.project.budgetCapCents)} · auto-pay limit{" "}
+                {formatMoney(state.project.autoPayLimitCents)} · pass threshold{" "}
+                {state.project.passThreshold}. Work that passes the check at or
+                under the auto-pay limit is released automatically.
+              </p>
+              {state.ledger.length === 0 ? (
+                <p className="muted small">No payouts yet.</p>
+              ) : (
+                <ul className="ledger-list">
+                  {[...state.ledger].reverse().map((entry) => (
+                    <li key={entry.id} className="ledger-entry">
+                      <span className="simulated-label">Simulated payout</span>
+                      <span>
+                        {formatMoney(entry.amountCents)} —{" "}
+                        {state.milestones.find((m) => m.id === entry.milestoneId)
+                          ?.title ?? entry.milestoneId}
+                      </span>
+                      <span className="muted small">
+                        Status: {entry.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </>
       ) : (
         <div className="panel loading-panel">

@@ -15,12 +15,18 @@ import {
 } from "./icons";
 import { clearSession, initials } from "./session";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard", Icon: DashboardIcon },
-  { href: "/milestones", label: "Milestones", Icon: MilestonesIcon },
-  { href: "/activity", label: "Activity", Icon: ActivityIcon },
-  { href: "/profile", label: "Profile", Icon: ProfileIcon },
-] as const;
+function navItems(role: "client" | "freelancer") {
+  return [
+    { href: "/dashboard", label: "Dashboard", Icon: DashboardIcon },
+    {
+      href: "/milestones",
+      label: role === "client" ? "Milestones" : "My Milestones",
+      Icon: MilestonesIcon,
+    },
+    { href: "/activity", label: "Activity", Icon: ActivityIcon },
+    { href: "/profile", label: "Profile", Icon: ProfileIcon },
+  ];
+}
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/milestones") {
@@ -33,6 +39,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { session, actionError, clearActionError } = useApp();
   const pathname = usePathname();
   const router = useRouter();
+  const NAV = navItems(session.role);
 
   function logout() {
     clearSession();

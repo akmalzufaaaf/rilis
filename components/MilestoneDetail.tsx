@@ -137,7 +137,7 @@ export default function MilestoneDetail({
         </div>
       ) : null}
 
-      {milestone.state === "DRAFT" ? (
+      {milestone.state === "DRAFT" && isClient ? (
         <FundingButton
           milestone={milestone}
           role={role}
@@ -146,6 +146,15 @@ export default function MilestoneDetail({
           onError={onFundingError}
           onPendingChange={onFundingPendingChange}
         />
+      ) : null}
+      {milestone.state === "DRAFT" && !isClient ? (
+        <div className="funding-box">
+          <h3>Waiting for funding</h3>
+          <p className="muted">
+            The client has not funded this milestone yet. Once the PayPal hold
+            is placed, you can submit your deliverable here.
+          </p>
+        </div>
       ) : null}
 
       {deliverable ? (
@@ -168,13 +177,23 @@ export default function MilestoneDetail({
         </div>
       ) : null}
 
-      {milestone.state === "AUTHORIZED" ? (
+      {milestone.state === "AUTHORIZED" && !isClient ? (
         <DeliverForm
           milestone={milestone}
           role={role}
           busy={busy}
           onDeliver={onDeliver}
         />
+      ) : null}
+      {milestone.state === "AUTHORIZED" && isClient ? (
+        <div className="deliverable-box">
+          <h3>Waiting for delivery</h3>
+          <p className="muted">
+            Funded and held by PayPal. The freelancer has not submitted a
+            deliverable yet — the agent will check it automatically when it
+            arrives.
+          </p>
+        </div>
       ) : null}
 
       <VerdictPanel
@@ -196,17 +215,19 @@ export default function MilestoneDetail({
                 {busyKey === "decide" ? "Running agent check…" : "Run agent check"}
               </button>
               <span className="muted small">
-                Available in both roles — this is the agent step.
+                The agent normally checks automatically on submit — this retry
+                is for a check that did not complete.
               </span>
             </div>
           ) : null}
 
-          {milestone.state === "ESCALATED" || milestone.state === "CAPTURED" ? (
+          {isClient &&
+          (milestone.state === "ESCALATED" || milestone.state === "CAPTURED") ? (
             <div className="action-item">
               <button
                 type="button"
                 className="btn primary"
-                disabled={!isClient || busy}
+                disabled={busy}
                 onClick={() => void onApprove()}
               >
                 {busyKey === "approve"
@@ -215,48 +236,47 @@ export default function MilestoneDetail({
                     ? "Resume release"
                     : "Approve & capture"}
               </button>
-              {!isClient ? (
-                <span className="muted small">Client role only.</span>
-              ) : null}
             </div>
           ) : null}
 
-          {milestone.state === "VERIFIED" || milestone.state === "ESCALATED" ? (
+          {isClient &&
+          (milestone.state === "VERIFIED" || milestone.state === "ESCALATED") ? (
             <div className="action-item">
               <button
                 type="button"
                 className="btn danger"
-                disabled={!isClient || busy}
+                disabled={busy}
                 onClick={() => void onReject()}
               >
                 {busyKey === "reject" ? "Voiding…" : "Reject & void"}
               </button>
-              {!isClient ? (
-                <span className="muted small">Client role only.</span>
-              ) : null}
             </div>
           ) : null}
 
-          {milestone.state === "VERIFIED" ||
-          milestone.state === "ESCALATED" ||
-          milestone.state === "CAPTURED" ? (
+          {isClient &&
+          (milestone.state === "VERIFIED" ||
+            milestone.state === "ESCALATED" ||
+            milestone.state === "CAPTURED") ? (
             <div className="action-item">
               <button
                 type="button"
                 className="btn"
-                disabled={!isClient || busy}
+                disabled={busy}
                 onClick={() => void onRerun()}
               >
                 {busyKey === "rerun" ? "Re-running…" : "Re-run policy"}
               </button>
-              {!isClient ? (
-                <span className="muted small">Client role only.</span>
-              ) : (
-                <span className="muted small">
-                  Re-applies the current policy to the stored score.
-                </span>
-              )}
+              <span className="muted small">
+                Re-applies the current policy to the stored score.
+              </span>
             </div>
+          ) : null}
+
+          {!isClient && milestone.state === "ESCALATED" ? (
+            <p className="hint">
+              The agent escalated this milestone. The client is reviewing it —
+              no action is needed from you.
+            </p>
           ) : null}
         </div>
       ) : null}

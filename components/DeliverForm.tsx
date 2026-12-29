@@ -159,8 +159,12 @@ export default function DeliverForm({
         </p>
       ) : null}
 
+      <p className="muted small">
+        The agent checks your deliverable automatically right after you
+        submit — verdict and policy decision included.
+      </p>
       <button type="submit" className="btn primary" disabled={!canSubmit}>
-        {submitting ? "Submitting…" : "Submit deliverable"}
+        {submitting ? "Submitting — agent is checking…" : "Submit deliverable"}
       </button>
     </form>
   );

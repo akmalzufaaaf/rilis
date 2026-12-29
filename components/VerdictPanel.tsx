@@ -58,9 +58,8 @@ export default function VerdictPanel({
       <section className="verdict-panel" aria-label="AI verdict">
         <h3>Agent verdict</h3>
         <p className="muted">
-          No verification yet. After a deliverable is submitted, choose{" "}
-          <strong>Run agent check</strong> and the agent will score it against
-          the checklist above.
+          No verification yet. The agent scores every deliverable against the
+          checklist automatically, as soon as the freelancer submits it.
         </p>
       </section>
     );

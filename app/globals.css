@@ -1421,6 +1421,16 @@ button, input, textarea {
   margin-top: auto;
 }
 
+.turn-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
 /* ---------- Milestones filter ---------- */
 
 .chip-row {

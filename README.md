@@ -163,8 +163,9 @@ provider = fallback, and the seeded sample deliverable must pass at ≥ 80.
    in the PayPal sandbox popup with the test-buyer login above.
    Expect: state `AUTHORIZED`; audit log shows the hold with PayPal order
    and authorization IDs. "The money is reserved. Nobody has been paid."
-2. **Deliver + verify.** Switch to Freelancer → **Use sample deliverable** →
-   **Submit deliverable**. Click **Run agent check**.
+2. **Deliver + verify.** Log in as Freelancer → open Milestone 1 → **Use
+   sample deliverable** → **Submit deliverable**. The agent check runs
+   automatically on submit — no further click.
    Expect: per-item verdicts appear (checklist item, pass/fail/unclear,
    quoted evidence), a code-computed score, and provider = fallback.
 3. **Agent pays.** $200 ≤ $250 limit and score ≥ 80, within the $1,000 cap.

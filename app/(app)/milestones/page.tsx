@@ -19,8 +19,9 @@ const FILTERS = [
 ] as const;
 
 export default function MilestonesPage() {
-  const { state, loadError, retryLoad } = useApp();
+  const { state, loadError, retryLoad, session } = useApp();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
+  const isClient = session.role === "client";
 
   if (!state) {
     return (
@@ -53,9 +54,12 @@ export default function MilestonesPage() {
     <main className="page">
       <div className="page-head">
         <div>
-          <h1>Milestones</h1>
+          <h1>{isClient ? "Milestones" : "My milestones"}</h1>
           <p className="muted">
-            {state.project.title} — every milestone and where its money stands.
+            {state.project.title} —{" "}
+            {isClient
+              ? "fund, review escalations, and track every dollar."
+              : "your work, its agent checks, and your releases."}
           </p>
         </div>
       </div>
@@ -97,6 +101,18 @@ export default function MilestonesPage() {
                   </span>
                 </span>
                 <span className="milestone-brief">{milestone.brief}</span>
+                {isClient && milestone.state === "ESCALATED" ? (
+                  <span className="turn-label">Your turn: decide</span>
+                ) : null}
+                {isClient && milestone.state === "DRAFT" ? (
+                  <span className="turn-label">Your turn: fund</span>
+                ) : null}
+                {!isClient && milestone.state === "AUTHORIZED" ? (
+                  <span className="turn-label">Your turn: deliver</span>
+                ) : null}
+                {!isClient && milestone.state === "DRAFT" ? (
+                  <span className="turn-label">Waiting for client funding</span>
+                ) : null}
                 <span className="milestone-card-foot">
                   <span
                     className={`state-badge state-${milestone.state.toLowerCase()}`}
